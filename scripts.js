@@ -4125,6 +4125,8 @@ function applyQuickSIABInput() {
 //   0 next to a token count  0 #TE ("newbie 0 6" = 0 TE, 6 tokens; a 0 on its own is tokens)
 //   #TE with a rarity letter #TE and that deflector ("staabmia 144L" = 144 TE, T4L defl.;
 //                            "staab 122E" = 122 TE, T4E defl.)
+//   a lone L/E/R/C at the end that deflector ("quail L"), when at least half the lines
+//                            end that way (otherwise it's part of the name; "Big L" in quotes)
 //   one 4-letter code        boosted set rarities: deflector, metronome, compass, gusset
 //                            ("CCRE" = T4C defl., T4C metro, T4R compass, T4E gusset)
 //   two 4-letter codes       IHR set (deflector, SIAB, monocle, chalice), then boosted set
@@ -4186,8 +4188,13 @@ function readSetCode(code, names, firstSlot) {
 }
 
 // One line → { name, tokens, te, boostedCode, boosted, ihrCode, ihr, deflector,
-// gussetSIAB, ignoredEmojis } or { problem }
-function readPasteLine(line) {
+// gussetSIAB, ignoredEmojis, endsWithLetter } or { problem, endsWithLetter }.
+// endsWithLetter: the line ends in a lone capital L/E/R/C after the name ("quail L").
+// With letterDeflectors (most of the list does that, see parsePlayerList) that letter
+// is read as the deflector; otherwise it stays part of the name.
+function readPasteLine(line, { letterDeflectors = false } = {}) {
+    let endsWithLetter = false;
+    const fail = problem => ({ problem, endsWithLetter });
     let text = line
         .replace(/^\s*(?:\d+\s*[.)\]:-]|[-*•>])\s*/, '')       // list number or bullet
         .replace(/\*\*|__|~~|`|\|\|/g, '')                       // Discord formatting
@@ -4197,7 +4204,7 @@ function readPasteLine(line) {
     // A quoted name ("…" or “…”) is taken as it is, numbers and all
     let quotedName = null;
     text = text.replace(/["“”]([^"“”]*)["“”]/, (m, inner) => { quotedName = inner; return ' '; });
-    if (/["“”]/.test(text)) return { problem: 'a quote (") without its closing quote' };
+    if (/["“”]/.test(text)) return fail('a quote (") without its closing quote');
 
     const emojis = [];
     const stripEmoji = t => t
@@ -4217,6 +4224,15 @@ function readPasteLine(line) {
         .map(w => w.replace(/[,;:|]+$/, ''))      // and stuck to the end of a word
         .filter(Boolean)
         .map(w => /^\d+\+$/.test(w) ? w.slice(0, -1) : w);   // "4+" tokens: 4
+    // A lone capital rarity letter at the end, with a name before it (or a quoted name)
+    const isNameWord = w => !/^\d+$/.test(w) && !new RegExp(`^[${PASTE_RARITIES}]{4}$`).test(w)
+        && !new RegExp(`^\\d+[${PASTE_RARITIES}]$`, 'i').test(w);
+    endsWithLetter = words.length > 0 && new RegExp(`^[${PASTE_RARITIES}]$`).test(words[words.length - 1])
+        && (quotedName !== null || words.slice(0, -1).some(isNameWord));
+    if (endsWithLetter && letterDeflectors) {
+        const letter = words.pop();
+        teDeflectors.push({ deflector: `T4${letter} Defl.`, from: `"${letter}"` });
+    }
     for (const word of words) {
         const isNumber = /^\d+$/.test(word);
         const isCode = !isNumber && new RegExp(`^[${PASTE_RARITIES}]{4}$`).test(word);
@@ -4236,41 +4252,41 @@ function readPasteLine(line) {
     }
     const nameWords = nameRuns.flat();
     const quoteHint = '; a name with a number in it goes in quotes';
-    if (large.length > 1) return { problem: `two #TE (${large.join(' and ')})${quoteHint}` };
-    if (large[0] > 999) return { problem: `#TE ${large[0]} is more than 999` };
+    if (large.length > 1) return fail(`two #TE (${large.join(' and ')})${quoteHint}`);
+    if (large[0] > 999) return fail(`#TE ${large[0]} is more than 999`);
     // Two small numbers are only readable as 0 TE plus a token count ("newbie 0 6")
     if (small.length === 2 && large.length === 0 && small.includes(0)) {
         const zero = small.indexOf(0);
         large.push(0);
         small.splice(zero, 1);
     }
-    if (small.length > 1) return { problem: `two token counts (${small.join(' and ')})${quoteHint}` };
+    if (small.length > 1) return fail(`two token counts (${small.join(' and ')})${quoteHint}`);
     if (small.length) entry.tokens = String(small[0]);
     if (large.length) entry.te = String(large[0]);
     if (quotedName !== null) {
-        if (nameWords.length) return { problem: `words outside the quoted name (${nameWords.join(' ')})` };
+        if (nameWords.length) return fail(`words outside the quoted name (${nameWords.join(' ')})`);
         entry.name = stripEmoji(quotedName).replace(/\s+/g, ' ').trim();
     } else {
         if (nameRuns.length > 1) {
             const [name, ...rest] = nameRuns.map(run => run.join(' '));
-            return { problem: `"${rest.join('", "')}" is separate from the name "${name}"; a name goes in one piece (in quotes if it has a number in it)` };
+            return fail(`"${rest.join('", "')}" is separate from the name "${name}"; a name goes in one piece (in quotes if it has a number in it)`);
         }
         entry.name = nameWords.join(' ');
     }
-    if (!entry.name) return { problem: 'no name' };
-    if (codes.length > 2) return { problem: `more than two artifact codes (${codes.join(' ')})` };
+    if (!entry.name) return fail('no name');
+    if (codes.length > 2) return fail(`more than two artifact codes (${codes.join(' ')})`);
 
     // One code: the boosted set. Two: the IHR set, then the boosted set.
     entry.boostedCode = codes[codes.length - 1] || null;
     if (entry.boostedCode) {
         const read = readSetCode(entry.boostedCode, BOOSTED_SET_NAMES, 1);
-        if (read.problem) return read;
+        if (read.problem) return fail(read.problem);
         entry.boosted = read.indices;
     }
     if (codes.length === 2) {
         entry.ihrCode = codes[0];
         const read = readSetCode(entry.ihrCode, IHR_SET_NAMES, 5);
-        if (read.problem) return read;
+        if (read.problem) return fail(read.problem);
         entry.ihr = read.indices;
     }
 
@@ -4279,12 +4295,12 @@ function readPasteLine(line) {
         ...emojis.map(emoji => ({ ...readPasteEmoji(emoji), emoji, from: `:${emoji}:` }))];
     for (const meaning of meanings) {
         const emoji = meaning.emoji;
-        if (meaning.problem) return { problem: meaning.problem };
+        if (meaning.problem) return fail(meaning.problem);
         if (meaning.deflector) {
             if (entry.deflector && entry.deflector !== meaning.deflector)
-                return { problem: `two different deflectors (${entry.deflector}, ${meaning.deflector})` };
+                return fail(`two different deflectors (${entry.deflector}, ${meaning.deflector})`);
             if (entry.boosted && slotList(1)[entry.boosted[0]].name !== meaning.deflector)
-                return { problem: `"${entry.boostedCode}" gives a ${slotList(1)[entry.boosted[0]].name}, but ${meaning.from} says ${meaning.deflector}` };
+                return fail(`"${entry.boostedCode}" gives a ${slotList(1)[entry.boosted[0]].name}, but ${meaning.from} says ${meaning.deflector}`);
             entry.deflector = meaning.deflector;
         } else if (meaning.gussetSIAB) {
             entry.gussetSIAB = meaning.gussetSIAB;
@@ -4292,6 +4308,7 @@ function readPasteLine(line) {
             entry.ignoredEmojis.push(emoji);
         }
     }
+    entry.endsWithLetter = endsWithLetter;
     return entry;
 }
 
@@ -4302,9 +4319,14 @@ function parsePlayerList(text) {
     const raw = text.split(/\r?\n/).map(l => l.trim()).filter(l => l !== '');
     const numbered = l => /^\d+\s*[.)\]:-]/.test(l);
     const anyNumbered = raw.some(numbered);
+    const playerLines = raw.filter(l => !(anyNumbered && !numbered(l)));
+    // A deflector letter at the end of the line ("quail L") counts only when at least
+    // half the players' lines have one, so a lone name like "Big L" stays a name
+    const letterDeflectors = playerLines.length > 0
+        && playerLines.filter(l => readPasteLine(l).endsWithLetter).length * 2 >= playerLines.length;
     const lines = raw.map(l => {
         if (anyNumbered && !numbered(l)) return { text: l, skipped: true };
-        const read = readPasteLine(l);
+        const read = readPasteLine(l, { letterDeflectors });
         return read.problem ? { text: l, problem: read.problem } : { text: l, entry: read };
     });
     const entries = lines.filter(l => l.entry).map(l => l.entry);
