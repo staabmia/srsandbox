@@ -733,8 +733,8 @@ textarea.paste-list::placeholder { color: var(--text-muted); }
     line-height: 1.4;
 }
 
-/* ===== NEW-COLLEGGTIBLE NOTICE (disabled; see Run() in scripts.js)
-.gatoregg-popup {
+/* ===== NEW-COLLEGGTIBLE NOTICE (see updateResults() in scripts.js) ===== */
+.colleggtible-popup {
     display: block;
     flex: 1 1 100%;
     width: 100%;
@@ -752,9 +752,9 @@ textarea.paste-list::placeholder { color: var(--text-muted); }
     border-radius: var(--radius-sm);
     box-shadow: var(--shadow);
 }
-.gatoregg-popup strong { color: var(--amber); }
-.gatoregg-popup[hidden] { display: none !important; }
-===== NEW-COLLEGGTIBLE NOTICE: END ===== */
+.colleggtible-popup strong { color: var(--amber); }
+.colleggtible-popup[hidden] { display: none !important; }
+/* ===== NEW-COLLEGGTIBLE NOTICE: END ===== */
 
 /* ── Buttons — all consistent ghost style ─────── */
 button {

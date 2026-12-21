@@ -907,7 +907,7 @@ function showAssumptions() {
         This approach achieves near-optimal results without brute-force search.
         `;
 
-    assumptionsHTML = '<b><u>Valid for cxp-v0.2.0</u></b>' + "<br />" + 'Current Colleggtibles Assumed (If Checked): +5% Shipping, +5% Shipping, +5% IHR, +5% Layrate, +5% Layrate, +5% Hab Capacity' + "<br />"
+    assumptionsHTML = '<b><u>Valid for cxp-v0.2.0</u></b>' + "<br />" + 'Current Colleggtibles Assumed (If Checked): +5% Shipping, +5% Shipping, +5% IHR, +5% IHR (Burrito), +5% Layrate, +5% Layrate, +5% Hab Capacity' + "<br />"
         + '<b><u>Assumptions:</u></b> 50x tach. boost assumed prior to boost. coopSize = maxCoopSize. All players present for token farming, '
         + 'all players check in immediately when finished boosting and update artis, and check in right at completion. Offline IHR, and token farming always assumed; shiny deflectors are equipped with life stones during boosting, and quant / tach after boosting '
         + '(these will overshoot CS predictions a bit).  ' + "<br />" + '<b><u>Boosting Assumptions: </u></b>'
@@ -1378,33 +1378,28 @@ function buildPlayersFromState(state, simConfig) {
 
 // Main simulation
 function updateResults() {
-    // ===== NEW-COLLEGGTIBLE NOTICE (disabled) =====
-    // Template for a temporary notice when a new colleggtible joins the Colleggtibles
-    // checkbox. To use it: uncomment this block, the #gatoreggNotice span in index.html
-    // and the .gatoregg-popup rules in styles.css, then update the condition and text.
-    // Last used 2026-07-30 to 2026-08-13 for the Gatoregg (lay rate) colleggtible.
-    // One-time migration nudge: the Colleggtibles checkbox already bundles both lay-rate
-    // colleggtibles (Silicon + Gatoregg). Warn users who may still be manually simulating
-    // that +5% via the Modifier field. Auto-hides after 9s so it doesn't linger.
-    // (function () {
-    //     const gatoreggNotice = document.getElementById('gatoreggNotice');
-    //     if (!gatoreggNotice) return;
-    //     const modIdx = document.getElementById('mod-name').selectedIndex; // 3 = "LayRate"
-    //     const modVal = parseFloat(document.getElementById('modifiers').value);
-    //     const shouldShow = (modIdx === 3 && Math.abs(modVal - 1.05) < 0.0001);
-    //     if (shouldShow) {
-    //         if (gatoreggNotice.hidden) {
-    //             gatoreggNotice.hidden = false;
-    //         }
-    //         clearTimeout(window.__gatoreggNoticeTimer);
-    //         window.__gatoreggNoticeTimer = setTimeout(() => {
-    //             gatoreggNotice.hidden = true;
-    //         }, 9000);
-    //     } else {
-    //         gatoreggNotice.hidden = true;
-    //         clearTimeout(window.__gatoreggNoticeTimer);
-    //     }
-    // })();
+    // ===== NEW-COLLEGGTIBLE NOTICE =====
+    // A temporary notice when a new colleggtible joins the Colleggtibles checkbox, for
+    // users who may still be simulating it by hand with the Modifier field. Shown while
+    // the modifier is the new colleggtible's stat at 1.05; hides itself after 9 s.
+    // To retire it: comment out this block, the #colleggtibleNotice span in index.html and
+    // the .colleggtible-popup rules in styles.css. For the next colleggtible, update the
+    // stat and the text there.
+    // In use from 2026-12-21 for the Burrito (IHR) colleggtible.
+    // Previously used 2026-07-30 to 2026-08-13 for the Gatoregg (lay rate) colleggtible.
+    (function () {
+        const notice = document.getElementById('colleggtibleNotice');
+        if (!notice) return;
+        const shouldShow = settingValue('modifierType') === 'IHR'
+            && Math.abs(parseFloat(state.settings.modifierMult) - 1.05) < 0.0001;
+        clearTimeout(window.__colleggtibleNoticeTimer);
+        if (shouldShow) {
+            notice.hidden = false;
+            window.__colleggtibleNoticeTimer = setTimeout(() => { notice.hidden = true; }, 9000);
+        } else {
+            notice.hidden = true;
+        }
+    })();
     // ===== NEW-COLLEGGTIBLE NOTICE: END =====
 
     render(); // the page shows the list before the results are drawn
@@ -2087,6 +2082,11 @@ function getColleggtibleShipRateMult(player) {
 
 function getColleggtibleLayRateMult(player) {
     return player.colleggtibles ? 1.1025 : 1;
+}
+
+// Two IHR colleggtibles, +5% each (the second is Burrito, added 2026-12-21)
+function getColleggtibleIHRMult(player) {
+    return player.colleggtibles ? 1.05 * 1.05 : 1;
 }
 
 function fillTablesFailed() {
@@ -2799,8 +2799,8 @@ function calcIHR(player) {
     if (settingValue('modifierType') === 'IHR') {
         ihr *= state.settings.modifierMult;
     }
-    // add colleggtible
-    colleggtibleIHRMult = player.colleggtibles ? 1.05 : 1;
+    // add colleggtibles
+    colleggtibleIHRMult = getColleggtibleIHRMult(player);
     ihr *= colleggtibleIHRMult;
     // add TE
     teMult = Math.pow(1.01, player.te);
@@ -2816,7 +2816,7 @@ function calcIHRLaySet(player) {
     if (settingValue('modifierType') === 'IHR') {
         ihrLay *= state.settings.modifierMult;
     }
-    ihrLay *= player.colleggtibles ? 1.05 : 1;
+    ihrLay *= getColleggtibleIHRMult(player);
     ihrLay *= Math.pow(1.01, player.te);
     return Math.floor(ihrLay);
 }
