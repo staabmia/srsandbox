@@ -36,7 +36,7 @@ const NEUTRAL_STATS = {
 // type: 'metronome', 'compass', 'gusset', 'deflector', 'siab', 'threeSlot' or 'empty'
 // rarity: 'L', 'E', 'R' or 'C'
 function artifact(name, type, rarity, image, slots, stats = {}) {
-    return { name, type, rarity, image, bgGif: `${IMAGES}${rarity}.gif`, slots, ...NEUTRAL_STATS, ...stats };
+    return { name, type, rarity, image, bgGif: `${IMAGES}${rarity}.avif`, slots, ...NEUTRAL_STATS, ...stats };
 }
 
 // A maker per artifact type. The name gives the tier picture and the rarity:
