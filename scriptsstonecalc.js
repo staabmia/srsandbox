@@ -40,7 +40,7 @@ function artifact(name, type, rarity, image, slots, stats = {}) {
 }
 
 // A maker per artifact type. The name gives the tier picture and the rarity:
-// metronome('T4L Metro', 3, 1.35) is afx_quantum_metronome_4.png over L.gif, 3 slots, layRateMult 1.35
+// metronome('T4L Metro', 3, 1.35) is afx_quantum_metronome_4.png over L.avif, 3 slots, layRateMult 1.35
 const ofType = (type, file, stat) => (name, slots, value) =>
     artifact(name, type, name[2], `${IMAGES}afx_${file}_${name[1]}.png`, slots, stat ? { [stat]: value } : {});
 const metronome = ofType('metronome', 'quantum_metronome', 'layRateMult');
@@ -51,7 +51,7 @@ const siab = ofType('siab', 'ship_in_a_bottle');    // no rate the calculator us
 
 // Placeholders: any legendary with 3 slots, and no artifact (standard permit)
 const THREE_SLOT = artifact('3 Slot', 'threeSlot', 'L', IMAGES + 'RandomLeg.png', 3);
-const EMPTY = artifact('Empty', 'empty', 'C', IMAGES + 'C.gif', 0);
+const EMPTY = artifact('Empty', 'empty', 'C', IMAGES + 'C.PNG', 0);
 const SIABS = [siab('T4L SIAB', 2), siab('T4E SIAB', 2), siab('T4R SIAB', 1)];
 
 const itemsMetronome = [
