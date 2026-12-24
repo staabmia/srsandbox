@@ -34,7 +34,7 @@ const NEUTRAL_STATS = {
 };
 
 // type: 'metronome', 'compass', 'gusset', 'deflector', 'siab', 'threeSlot' or 'empty'
-// rarity: 'L', 'E', 'R' or 'C' (also picks the sparkle tile's color, see RARITY_COLORS)
+// rarity: 'L', 'E', 'R' or 'C' (also picks the sparkle tile's color, see tileColor)
 function artifact(name, type, rarity, image, slots, stats = {}) {
     return { name, type, rarity, image, slots, ...NEUTRAL_STATS, ...stats };
 }
@@ -132,7 +132,7 @@ function updateArtifactImages() {
         if (slotItem.image) {
             largeImg.src = slotItem.image;
             largeImg.style.display = 'block';
-            sparkleTileAround(largeImg).setAttribute('color', RARITY_COLORS[slotItem.rarity]);
+            sparkleTileAround(largeImg).setAttribute('color', tileColor(slotItem));
         } else {
             largeImg.style.display = 'none';
         }
@@ -765,7 +765,9 @@ function updateUrlWithBase64(base64Data) {
 // Safari on iPhone plays slower and slower.) The position comes from the clock, not a frame
 // counter, so it can't fall behind. Tiles that are off screen aren't drawn. Nothing repeats: every
 // tile makes up its own sparkles as it goes.
-const RARITY_COLORS = { L: 'gold', E: 'purple', R: 'blue', C: 'background' };   // background: plain tile
+const RARITY_COLORS = { L: 'gold', E: 'purple', R: 'blue', C: 'grey' };
+// An empty slot gets the plain tile, without sparkles
+const tileColor = item => item.type === 'empty' ? 'background' : RARITY_COLORS[item.rarity];
 
 // The sparkle tile behind a picture. The first call wraps the picture in one; the tile takes
 // its size from the picture (.large-img in stone-calc-styles.css).
@@ -788,8 +790,11 @@ function sparkleTileAround(img) {
     const COLORS = {
         gold: [1, 0.565, 0],
         blue: [0.138, 0.452, 1],
-        purple: [0.656, 0.2275, 0.875]
+        purple: [0.656, 0.2275, 0.875],
+        grey: [0.48, 0.49, 0.51]
     };
+    // the brightest a color can get (others go up to 255); without it the grey center turns white
+    const BRIGHTEST = { grey: 'rgb(182, 185, 191)' };
     // light profiles measured from the original recordings: [distance], [value]
     const CORE = [[0,8,12,16,20,24,28,32,36,40,44,48,52,56,60,64,68,72,76,80,84,88,92,96,100,104],[680,665,645,610,545,450,352,280,233,199,168,136,109,84,64,47,34.5,24.5,17.3,11.7,7.3,4.5,3,1.8,0.8,0]];
     const GLOW = [[0,0.1,0.15,0.2,0.25,0.3,0.35,0.4,0.45,0.5,0.55,0.6,0.65,0.7,0.75],[300,262,229,174,128,100,74,55,39,25,15,8,3,1,0]];
@@ -889,6 +894,12 @@ function sparkleTileAround(img) {
             const [size, s] = sp.sizes[m], h = s.half * L / size;
             ctx.globalAlpha = smooth(age / FLARE);
             ctx.drawImage(s, mid + r * Math.cos(deg * RAD) * k - h, mid + r * Math.sin(deg * RAD) * k - h, 2 * h, 2 * h);
+        }
+        if (BRIGHTEST[color]) {
+            ctx.globalAlpha = 1;
+            ctx.globalCompositeOperation = 'darken';                     // keeps the darker of the two
+            ctx.fillStyle = BRIGHTEST[color];
+            ctx.fillRect(0, 0, px, px);
         }
     }
 
