@@ -765,7 +765,7 @@ function updateUrlWithBase64(base64Data) {
 // Safari on iPhone plays slower and slower.) The position comes from the clock, not a frame
 // counter, so it can't fall behind. Tiles that are off screen aren't drawn. Nothing repeats: every
 // tile makes up its own sparkles as it goes.
-const RARITY_COLORS = { L: 'gold', E: 'purple', R: 'blue', C: 'grey' };
+const RARITY_COLORS = { L: 'gold', E: 'purple', R: 'blue', C: 'background' };
 // An empty slot gets the plain tile, without sparkles
 const tileColor = item => item.type === 'empty' ? 'background' : RARITY_COLORS[item.rarity];
 
