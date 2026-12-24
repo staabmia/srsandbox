@@ -22,7 +22,7 @@ const base62 = {
 // ─── ARTIFACTS ───────────────────────────────────────────────────────────────
 // Each list is one dropdown, in display order. Share links store each slot's position in
 // its list, so moving, inserting or removing an entry changes what existing links load.
-// An artifact has a name, its stone slots, its picture over its rarity background, and
+// An artifact has a name, its stone slots, its picture over its rarity's sparkle tile, and
 // the multipliers the calculator reads; most artifacts change only one of them.
 const IMAGES = 'https://staabass.netlify.app/images/';
 
@@ -34,13 +34,13 @@ const NEUTRAL_STATS = {
 };
 
 // type: 'metronome', 'compass', 'gusset', 'deflector', 'siab', 'threeSlot' or 'empty'
-// rarity: 'L', 'E', 'R' or 'C'
+// rarity: 'L', 'E', 'R' or 'C' (also picks the sparkle tile's color, see RARITY_COLORS)
 function artifact(name, type, rarity, image, slots, stats = {}) {
-    return { name, type, rarity, image, bgGif: `${IMAGES}${rarity}.avif`, slots, ...NEUTRAL_STATS, ...stats };
+    return { name, type, rarity, image, slots, ...NEUTRAL_STATS, ...stats };
 }
 
 // A maker per artifact type. The name gives the tier picture and the rarity:
-// metronome('T4L Metro', 3, 1.35) is afx_quantum_metronome_4.png over L.avif, 3 slots, layRateMult 1.35
+// metronome('T4L Metro', 3, 1.35) is afx_quantum_metronome_4.png over the gold tile, 3 slots, layRateMult 1.35
 const ofType = (type, file, stat) => (name, slots, value) =>
     artifact(name, type, name[2], `${IMAGES}afx_${file}_${name[1]}.png`, slots, stat ? { [stat]: value } : {});
 const metronome = ofType('metronome', 'quantum_metronome', 'layRateMult');
@@ -123,7 +123,7 @@ function fillArtifactDropdowns() {
     });
 }
 
-// Shows the selected artifact's picture over its rarity background
+// Shows the selected artifact's picture over its rarity's sparkle tile
 function updateArtifactImages() {
     ARTIFACT_IDS.forEach((id, index) => {
         const name = document.getElementById(id).value;
@@ -132,8 +132,7 @@ function updateArtifactImages() {
         if (slotItem.image) {
             largeImg.src = slotItem.image;
             largeImg.style.display = 'block';
-            largeImg.style.backgroundImage = `url(${slotItem.bgGif})`;
-            largeImg.style.backgroundSize = 'cover';
+            sparkleTileAround(largeImg).setAttribute('color', RARITY_COLORS[slotItem.rarity]);
         } else {
             largeImg.style.display = 'none';
         }
@@ -760,6 +759,152 @@ function updateUrlWithBase64(base64Data) {
     const newUrl = `${window.location.origin}${window.location.pathname}?data=${base64Data}`;
     window.history.replaceState({}, '', newUrl);
 }
+
+// ─── SPARKLE TILES ───────────────────────────────────────────────────────────
+// The animated rarity backgrounds, drawn live on a canvas. (They were animated .avif files, which
+// Safari on iPhone plays slower and slower.) The position comes from the clock, not a frame
+// counter, so it can't fall behind. Tiles that are off screen aren't drawn.
+const RARITY_COLORS = { L: 'gold', E: 'purple', R: 'blue', C: 'background' };   // background: plain tile
+
+// The sparkle tile behind a picture. The first call wraps the picture in one; the tile takes
+// its size from the picture (.large-img in stone-calc-styles.css).
+function sparkleTileAround(img) {
+    if (img.parentElement.localName === 'sparkle-tile') return img.parentElement;
+    const tile = document.createElement('sparkle-tile');
+    img.replaceWith(tile);
+    tile.append(img);
+    return tile;
+}
+
+(() => {
+    const LOOP = 31, UNIT = 240, SPAWN_R = 5, DIE_R = 136, FLARE = .16, ARM = 46, STAR_R = 137, RAD = Math.PI / 180;
+    const TILE_GREY = [34, 34, 34];    // #222222
+    // a, b = starting angles of the two 4-ray stars; s = sparkles as [birth in 1/100 s, direction in degrees, speed*10, ...]
+    const COLORS = {
+        gold: {"tint":[1,0.565,0],"a":54.0,"b":18.0,"s":[1,7,586,34,135,610,69,283,591,112,53,467,147,194,521,187,343,590,225,122,452,258,254,411,294,31,512,341,171,523,373,303,403,407,90,448,447,217,599,482,0,611,523,149,554,563,275,530,598,67,487,636,192,493,670,332,596,708,126,542,748,258,562,780,34,457,821,166,632,856,315,472,901,94,432,938,238,617,972,2,446,1013,148,443,1050,289,537,1082,63,457,1115,211,512,1158,339,580,1190,119,407,1228,269,558,1269,39,609,1305,179,564,1343,317,584,1387,89,624,1414,239,595,1453,12,596,1489,154,590,1531,295,454,1565,67,443,1604,216,538,1642,343,628,1680,134,524,1718,272,578,1756,42,611,1792,190,416,1829,321,628,1865,105,562,1907,241,633,1940,16,449,1974,151,620,2021,288,545,2054,75,558,2089,221,512,2130,354,444,2161,129,583,2207,273,427,2246,53,611,2279,194,411,2310,317,461,2350,98,536,2385,245,440,2430,13,475,2470,161,595,2504,301,446,2541,70,592,2582,223,412,2613,352,427,2653,140,475,2693,279,431,2729,59,447,2765,193,546,2797,333,552,2842,114,479,2878,254,614,2909,18,556,2947,166,627,2987,299,510,3027,75,491,3059,224,599]},
+        blue: {"tint":[0.138,0.452,1],"a":58.5,"b":40.0,"s":[28,94,553,73,28,431,100,221,451,149,328,567,188,103,407,221,30,566,261,158,528,301,294,492,337,89,501,364,353,515,403,194,424,442,265,623,500,42,501,523,115,559,566,345,425,589,237,611,636,164,567,671,45,461,701,269,617,739,199,611,777,334,511,828,134,467,866,236,598,907,58,401,929,158,628,972,1,631,1015,216,420,1048,67,626,1093,285,468,1107,115,595,1163,240,608,1185,166,443,1233,13,482,1267,298,630,1306,199,588,1352,127,569,1370,356,456,1406,291,576,1469,183,409,1494,330,463,1529,135,460,1559,281,414,1606,174,513,1648,65,408,1692,354,636,1715,233,517,1745,102,585,1800,277,527,1825,172,430,1874,322,508,1913,64,402,1955,229,472,1970,122,552,2010,343,443,2051,268,620,2101,95,552,2127,22,406,2164,179,503,2213,334,615,2230,99,461,2267,33,429,2304,271,466,2353,336,516,2382,230,495,2424,155,458,2465,42,512,2503,114,516,2537,227,568,2567,314,639,2623,152,552,2662,70,419,2691,214,436,2720,341,472,2778,152,626,2790,58,415,2849,245,556,2880,116,497,2906,192,459,2953,292,554,2989,43,582,3011,230,585,3062,139,452,3100,311,586]},
+        purple: {"tint":[0.656,0.2275,0.875],"a":47.0,"b":75.0,"s":[40,218,496,84,32,534,117,152,473,142,345,565,184,243,416,236,71,624,262,307,582,304,123,610,331,236,525,382,0,512,413,94,474,456,170,424,479,274,524,515,69,474,551,199,607,600,138,439,623,5,410,668,69,589,714,256,635,741,145,504,778,294,609,814,95,572,858,228,589,904,4,541,927,122,522,972,318,551,1022,203,591,1046,16,628,1077,137,614,1130,271,576,1169,207,623,1202,101,406,1228,322,403,1270,44,461,1302,283,402,1357,5,534,1368,116,447,1430,248,611,1450,329,423,1484,155,585,1541,278,415,1577,4,625,1593,100,487,1638,204,467,1669,277,477,1725,2,569,1767,228,608,1787,67,561,1826,153,434,1854,311,490,1893,247,517,1930,127,465,1986,192,624,2009,335,570,2053,252,568,2085,135,460,2129,205,527,2168,11,456,2199,290,477,2234,176,586,2290,239,460,2328,7,564,2352,68,458,2387,150,590,2428,220,438,2466,100,612,2515,9,412,2538,154,451,2573,216,558,2627,73,486,2656,350,439,2679,112,436,2728,249,526,2773,23,474,2803,148,617,2832,317,579,2872,201,518,2920,124,556,2952,291,454,2974,46,503,3020,150,594,3069,360,617,3090,281,415]}
+    };
+    // light profiles measured from the original recordings: [distance], [value]
+    const CORE = [[0,8,12,16,20,24,28,32,36,40,44,48,52,56,60,64,68,72,76,80,84,88,92,96,100,104],[680,665,645,610,545,450,352,280,233,199,168,136,109,84,64,47,34.5,24.5,17.3,11.7,7.3,4.5,3,1.8,0.8,0]];
+    const GLOW = [[0,0.1,0.15,0.2,0.25,0.3,0.35,0.4,0.45,0.5,0.55,0.6,0.65,0.7,0.75],[300,262,229,174,128,100,74,55,39,25,15,8,3,1,0]];
+    const SPIKE = [[0,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1],[100,100,100,100,94,78,57,33,13,0]];
+    const SPIKE_W = [[0,0.35,0.5,0.65,0.8,1],[0.066,0.06,0.054,0.047,0.041,0.034]];
+    const RAYS = {"A":[[[0,52,60,68,76,84,92,100,108,112],[114,112,103,89,73,56,38,21,4,0]],[[0,52,76,100,112],[7.6,6.7,5.3,4.3,3.8]]],"B":[[[0,52,60,68,76,84,92,100,108,116,124,132,137],[110,110,109,105,97,86,72,57,42,28,14,2,0]],[[0,52,68,84,100,116,137],[8.2,7.5,6.6,5.9,5.3,4.7,4.2]]]};
+
+    const interp = ([xs, ys], x) => {
+        if (x <= xs[0]) return ys[0];
+        for (let i = 1; i < xs.length; i++)
+            if (x < xs[i]) return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1]);
+        return ys[ys.length - 1];
+    };
+    const smooth = t => (t = Math.min(Math.max(t, 0), 1), t * t * (3 - 2 * t));
+    const armLength = r => { const b = .87 * (DIE_R - r); return Math.max(0, (ARM + b - Math.sqrt((ARM - b) ** 2 + 30)) / 2); };
+
+    // Build a square sprite of tinted light on black. light(x, y) is in tile units from the centre.
+    function sprite(half, scale, tint, light, bg = [0, 0, 0]) {
+        const n = Math.max(2, Math.ceil(half * scale) * 2), c = document.createElement('canvas');
+        c.width = c.height = n;
+        const ctx = c.getContext('2d'), img = ctx.createImageData(n, n), d = img.data;
+        for (let j = 0, p = 0; j < n; j++) for (let i = 0; i < n; i++, p += 4) {
+            const v = light((i + .5 - n / 2) / scale, (j + .5 - n / 2) / scale);
+            for (let k = 0; k < 3; k++) d[p + k] = bg[k] + v * tint[k];       // Uint8Clamped: rounds and clips at 255
+            d[p + 3] = 255;
+        }
+        ctx.putImageData(img, 0, 0);
+        c.half = n / 2;
+        return c;
+    }
+    const ray = ([amp, wid], u, w) => u > 0 && u < STAR_R && Math.abs(w) < 20
+        ? interp(amp, u) * Math.exp(-((w / interp(wid, u)) ** 2)) * Math.min(1, u / 30) : 0;
+    const star = kind => (x, y) => ray(RAYS[kind], x, y) + ray(RAYS[kind], -x, y) + ray(RAYS[kind], y, x) + ray(RAYS[kind], -y, x);
+    const sparkle = (L, scale) => (x, y) => {
+        x = Math.abs(x) / L; y = Math.abs(y) / L;
+        if (x > 1 || y > 1) return 0;
+        const soft = .45 / (L * scale), g = (d, o) => interp(SPIKE, d) * Math.exp(-((o / (interp(SPIKE_W, d) + soft)) ** 2));
+        return Math.min(258, interp(GLOW, Math.hypot(x, y)) + g(x, y) + g(y, x)) * Math.min(1, L * scale / 3);
+    };
+
+    // Sprites are made once per colour + size and shared by every tile that uses them.
+    const cache = new Map();
+    function spritesFor(color, px, bg) {
+        const key = color + px + bg;
+        if (!cache.has(key)) {
+            const { tint } = COLORS[color], scale = px / UNIT, sizes = [];
+            for (let L = ARM; L * scale > .5; L *= .8) sizes.push([L, sprite(L, scale, tint, sparkle(L, scale))]);
+            cache.set(key, {
+                base: sprite(UNIT / 2, scale, tint, (x, y) => interp(CORE, Math.hypot(x, y)), bg),
+                a: sprite(STAR_R, scale, tint, star('A')), b: sprite(STAR_R, scale, tint, star('B')), sizes
+            });
+        }
+        return cache.get(key);
+    }
+
+    function draw(ctx, px, color, bg, time) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalCompositeOperation = 'copy';
+        ctx.globalAlpha = 1;
+        if (!COLORS[color]) { ctx.fillStyle = `rgb(${bg})`; ctx.fillRect(0, 0, px, px); return; }
+        const C = COLORS[color], sp = spritesFor(color, px, bg), k = px / UNIT, mid = px / 2;
+        const t = ((time % LOOP) + LOOP) % LOOP;
+        ctx.drawImage(sp.base, mid - sp.base.half, mid - sp.base.half);
+        ctx.globalCompositeOperation = 'lighter';                            // everything else only ever adds light
+        for (const [s, deg] of [[sp.a, C.a + 180 * t / LOOP], [sp.b, C.b - 90 * t / LOOP]]) {
+            const c = Math.cos(deg * RAD), n = Math.sin(deg * RAD);
+            ctx.setTransform(c, n, -n, c, mid, mid);
+            ctx.drawImage(s, -s.half, -s.half);
+        }
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        for (let i = 0; i < C.s.length; i += 3) {
+            const q = C.s[i + 1] * RAD, v = C.s[i + 2] / 10;
+            for (let age = (t - C.s[i] / 100 + LOOP) % LOOP, r; (r = SPAWN_R + v * age) < DIE_R; age += LOOP) {
+                const L = armLength(r);
+                if (L < .4) break;
+                let m = 0;
+                while (m + 1 < sp.sizes.length && sp.sizes[m + 1][0] >= L) m++;
+                const [size, s] = sp.sizes[m], h = s.half * L / size;
+                ctx.globalAlpha = smooth(age / FLARE);
+                ctx.drawImage(s, mid + r * Math.cos(q) * k - h, mid + r * Math.sin(q) * k - h, 2 * h, 2 * h);
+            }
+        }
+    }
+
+    // One shared loop drives every tile that is currently on screen.
+    const visible = new Set();
+    let running = 0;
+    const tick = now => {
+        running = 0;
+        for (const el of visible) el.paint(now / 1000);
+        wake();
+    };
+    const wake = () => { if (!running && visible.size) running = requestAnimationFrame(tick); };
+    const onScreen = new IntersectionObserver(list => {
+        for (const e of list) e.isIntersecting ? visible.add(e.target) : visible.delete(e.target);
+        wake();
+    }, { rootMargin: '50px' });
+    const onResize = new ResizeObserver(list => { for (const e of list) e.target.fit(); });
+
+    class SparkleTile extends HTMLElement {
+        static observedAttributes = ['color'];
+        constructor() {
+            super();
+            this.attachShadow({ mode: 'open' }).innerHTML =
+                '<style>:host{display:block;position:relative;flex:none}canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:16.25%}::slotted(*){position:relative}</style><canvas aria-hidden="true"></canvas><slot></slot>';
+            this.canvas = this.shadowRoot.querySelector('canvas');
+            this.canvas.width = this.canvas.height = 0;                        // nothing to draw until it has a size
+            this.ctx = this.canvas.getContext('2d', { alpha: false });
+        }
+        connectedCallback() { onScreen.observe(this); onResize.observe(this); this.fit(); }
+        disconnectedCallback() { onScreen.unobserve(this); onResize.unobserve(this); visible.delete(this); }
+        attributeChangedCallback() { this.paint(performance.now() / 1000); }
+        fit() {
+            const px = Math.min(1024, Math.round(this.clientWidth * Math.min(window.devicePixelRatio || 1, 3)));
+            if (px && px !== this.canvas.width) { this.canvas.width = this.canvas.height = px; this.paint(performance.now() / 1000); }
+        }
+        paint(time) { if (this.canvas.width) draw(this.ctx, this.canvas.width, this.getAttribute('color'), TILE_GREY, time); }
+    }
+    if (!customElements.get('sparkle-tile')) customElements.define('sparkle-tile', SparkleTile);
+})();
 
 // ─── PAGE CONTROLS ───────────────────────────────────────────────────────────
 
